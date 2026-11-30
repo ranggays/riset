@@ -108,7 +108,7 @@ model BrainstormingSession {
 }
 
 model ChatMessage {
-  id                   String               @id
+  id                   String               @id @default(uuid())
   sessionId            String
   content              String
   role                 String
