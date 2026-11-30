@@ -16,6 +16,7 @@ import { Cite } from "@citation-js/core";
 import "@citation-js/plugin-ris";
 import { RealUploadProgress } from "./components/project/RealTimeUploadProgress";
 import { NativeDialog } from "./components/NativeDialog";
+import { eventBus } from "@/lib/utils/eventBus";
 import styles from "./Dashboard.module.css";
 
 const relationMapping = {
@@ -62,6 +63,46 @@ function getDisplayRelationKey(apiRelation: string): string{
     reverseMapping[api] = display;
   });
   return reverseMapping[apiRelation] || apiRelation;
+}
+
+async function uploadWithProgress(formData: FormData, uploadId: string) {
+  const response = await fetch("/api/upload", { method: "POST", body: formData });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || `Upload failed (${response.status})`);
+  }
+  if (!response.body) throw new Error("Upload progress stream was not returned");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let completed = false;
+  const consume = (block: string) => {
+    const dataLine = block.split(/\r?\n/).find((line) => line.startsWith("data:"));
+    if (!dataLine) return;
+    const event = JSON.parse(dataLine.slice(5).trim());
+    eventBus.emit("uploadProgress", { uploadId, ...event });
+    if (event.type === "error") throw new Error(event.message || "Upload processing failed");
+    if (event.type === "complete") completed = true;
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      pending += decoder.decode(value, { stream: !done });
+      let boundary = pending.indexOf("\n\n");
+      while (boundary >= 0) {
+        consume(pending.slice(0, boundary).replace(/\r$/, ""));
+        pending = pending.slice(boundary + 2);
+        boundary = pending.indexOf("\n\n");
+      }
+      if (done) break;
+    }
+    if (pending.trim()) consume(pending);
+  } finally {
+    reader.releaseLock();
+  }
+  if (!completed) throw new Error("Upload ended before processing completed");
 }
 
 export default function Dashboard() {
@@ -266,15 +307,7 @@ export default function Dashboard() {
 
     setUpLoading(true);
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!res.ok){
-        const text = await res.text();
-        throw new Error(`Upload failed: ${text}`);
-      };
+      await uploadWithProgress(formData, uploadId);
     } catch (error: unknown) {
 
       setUpLoading(false);
@@ -525,25 +558,7 @@ export default function Dashboard() {
 
     setUpLoading(true);
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const contentType = res.headers.get("content-type");
-      if (!res.ok){
-        const text = await res.text();
-        throw new Error(`Upload failed: ${text}`);
-      };
-
-      let data: Record<string, unknown> = {};
-      if (contentType?.includes("application/json")){
-        data = await res.json();
-        console.log('File uploaded:', data);
-      }else{
-        const text = await res.text();
-        console.log('Unexpected response:', text);
-      }
+      await uploadWithProgress(formData, uploadId);
 
     } catch (error: unknown) {
 
