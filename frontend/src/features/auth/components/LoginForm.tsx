@@ -57,7 +57,6 @@ export default function LoginForm() {
         return;
       }
 
-      router.push("/projects");
       setLoading(false);
       setEmail("");
       setPassword("");
