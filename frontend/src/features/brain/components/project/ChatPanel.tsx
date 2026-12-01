@@ -373,67 +373,69 @@ export default function ChatPanel({
     }
   }, [messages.length, isLoading])
 
-  const fetchInitialSuggestions = async () => {
-    let mode: "general" | "single node" | "multiple node" = "general"
-    if (contextNodes.length === 1) mode = "single node"
-    else if (contextNodes.length > 1) mode = "multiple node"
+  // const fetchInitialSuggestions = async () => {
+  //   let mode: "general" | "single node" | "multiple node" = "general"
+  //   if (contextNodes.length === 1) mode = "single node"
+  //   else if (contextNodes.length > 1) mode = "multiple node"
 
-    try {
-    //   const res = await fetch("/api/suggestions/input", {
-    //     method: "POST",
-    //     headers: { "Content-Type": "application/json" },
-    //     body: JSON.stringify({
-    //       query: "",
-    //       context: {
-    //         nodeIds: contextNodes.map((n) => n.id),
-    //         edgeIds: contextEdges.map((e) => e.id),
-    //       },
-    //       suggestion_type: "input",
-    //       mode,
-    //     }),
-    //   })
+  //   try {
+  //   //   const res = await fetch("/api/suggestions/input", {
+  //   //     method: "POST",
+  //   //     headers: { "Content-Type": "application/json" },
+  //   //     body: JSON.stringify({
+  //   //       query: "",
+  //   //       context: {
+  //   //         nodeIds: contextNodes.map((n) => n.id),
+  //   //         edgeIds: contextEdges.map((e) => e.id),
+  //   //       },
+  //   //       suggestion_type: "input",
+  //   //       mode,
+  //   //     }),
+  //   //   })
 
-    //   const data = await res.json()
-      setSuggestions([])
-      setShowSuggestions(true)
-      setSuggestionContext("input")
-    } catch (err) {
-      console.error("Failed to fetch initial suggestions:", err)
-    }
-  }
+  //   //   const data = await res.json()
+  //     setSuggestions([])
+  //     setShowSuggestions(true)
+  //     setSuggestionContext("input")
+  //   } catch (err) {
+  //     console.error("Failed to fetch initial suggestions:", err)
+  //   }
+  // }
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void fetchInitialSuggestions(); }, 0);
-    return () => window.clearTimeout(timer);
-  }, [contextNodes.length, contextEdges.length])
+  // useEffect(() => {
+  //   const timer = window.setTimeout(() => { void fetchInitialSuggestions(); }, 0);
+  //   return () => window.clearTimeout(timer);
+  // }, [contextNodes.length, contextEdges.length])
 
-  const fetchFollowupSuggestions = async (lastMessage: string) => {
-    try {
-      const res = await fetch("/api/suggestions/followup", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          lastMessage: lastMessage,
-          conversationHistory: messages.slice(-1),
-          context: {
-            nodeIds: contextNodes.map((n) => n.id),
-            edgeIds: contextEdges.map((e) => e.id),
-          },
-        }),
-      })
 
-      const data = await res.json()
-      setSuggestions(data.suggestions || [])
-      setSuggestionContext("response")
-      setShowSuggestions(true)
-    } catch (error) {
-      console.error("Failed to fetch followup suggestions:", error)
-      setSuggestions([])
-      setShowSuggestions(false)
-    }
-  }
+  // const fetchFollowupSuggestions = async (lastMessage: string) => {
+  //   try {
+  //     const res = await fetch("/api/suggestions/followup", {
+  //       method: "POST",
+  //       headers: {
+  //         "Content-Type": "application/json",
+  //       },
+  //       body: JSON.stringify({
+  //         sessionId,
+  //         lastMessage: lastMessage,
+  //         conversationHistory: messages.slice(-1),
+  //         context: {
+  //           nodeIds: contextNodes.map((n) => n.id),
+  //           edgeIds: contextEdges.map((e) => e.id),
+  //         },
+  //       }),
+  //     })
+
+  //     const data = await res.json()
+  //     setSuggestions(data.suggestions || [])
+  //     setSuggestionContext("response")
+  //     setShowSuggestions(true)
+  //   } catch (error) {
+  //     console.error("Failed to fetch followup suggestions:", error)
+  //     setSuggestions([])
+  //     setShowSuggestions(false)
+  //   }
+  // }
 
   const handleSend = useCallback (async (messageText: string) => {
     if (!messageText.trim() || isLoading) return
@@ -532,6 +534,10 @@ Apakah Anda ingin membuka panduan penggunaan?`,
         },
         body: JSON.stringify(payloadd),
       })
+      if (!result.ok) {
+        const failure = await result.json().catch(() => ({}))
+        throw new Error(failure.error || "AI service request failed")
+      }
 
       const data = await result.json() as { answer: string; references?: Array<Partial<Reference> & { source_url?: string; link?: string; document_preview?: string; title?: string }> }
 
@@ -552,9 +558,9 @@ Apakah Anda ingin membuka panduan penggunaan?`,
 
       setMessages((m) => [...m, { sender: "ai", text: data.answer, references: processedReferences || [], contextNodeIds: contextNodeIds, contextEdgeIds: contextEdgeIds }])
 
-      setTimeout(async () => {
-        await fetchFollowupSuggestions(data.answer)
-      }, 500)
+      // setTimeout(async () => {
+      //   await fetchFollowupSuggestions(data.answer)
+      // }, 500)
     } catch (error) {
       const errorMessage = "terjadi kesalahan dalam menjawab pertanyaan";
       setMessages((m) => [...m, { sender: "ai", text: "terjadi kesalahan dalam menjawab pertanyaan" }])
@@ -564,7 +570,7 @@ Apakah Anda ingin membuka panduan penggunaan?`,
   }, [isLoading, contextNodes, contextEdges, sessionId, forceWeb, 
     setMessages, setIsLoading, setSuggestions, setShowSuggestions, 
     setSuggestionContext, setPage, setHasMore, setShouldScrollToBottom, 
-    scrollAreaRef, fetchFollowupSuggestions])
+    scrollAreaRef])
 
   const removeContextNode = (node: ExtendedNode) => {
     setContextNodes((prev) => prev.filter((n) => n.id !== node.id))

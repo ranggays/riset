@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import type { FC } from "react";
 import { IconUpload, IconFileText, IconNetwork, IconDatabase, IconBolt, IconCheck } from "@tabler/icons-react";
+import { eventBus } from "@/lib/utils/eventBus";
 import styles from "../../Dashboard.module.css";
 
 interface RealUploadProgressProps { uploadId: string | null; uploading: boolean; onComplete?: () => void; hasSessionId?: boolean; }
@@ -19,26 +20,32 @@ export const RealUploadProgress: FC<RealUploadProgressProps> = ({ uploadId, uplo
   const [currentStage, setCurrentStage] = useState("");
   const [progress, setProgress] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const activeStages = hasSessionId ? UPLOAD_STAGES : UPLOAD_STAGES.filter((stage) => stage.key !== "generating_edges");
   const currentStageInfo = activeStages.find((stage) => stage.key === currentStage) || activeStages[0];
   const currentStageIndex = activeStages.findIndex((stage) => stage.key === (isComplete || progress === 100 ? "completed" : currentStageInfo.key));
 
   useEffect(() => {
     if (!uploading || !uploadId) return;
-    const eventSource = new EventSource(`/api/upload-progress?uploadId=${uploadId}`);
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === "progress") { setCurrentStage(data.stage || data.message || ""); setProgress(data.progress || data.percentage || 0); }
-        if (data.type === "complete") {
-          setIsComplete(true); setProgress(100); setCurrentStage("completed");
-          window.setTimeout(() => onComplete?.(), 1000);
-        }
-        if (data.type === "error") console.error("Upload error:", data.message);
-      } catch (error) { console.error("Error parsing progress data:", error); }
+    const onProgress = (data: { uploadId: string; type: "progress" | "complete" | "error"; stage?: string; progress?: number; message?: string }) => {
+      if (data.uploadId !== uploadId) return;
+      if (data.type === "progress") {
+        setCurrentStage(data.stage || "");
+        setProgress(data.progress || 0);
+      }
+      if (data.type === "complete") {
+        setIsComplete(true);
+        setProgress(100);
+        setCurrentStage("completed");
+        window.setTimeout(() => onComplete?.(), 1000);
+      }
+      if (data.type === "error") {
+        setFailure(data.message || "Upload gagal diproses");
+        setCurrentStage("error");
+      }
     };
-    eventSource.onerror = (error) => console.error("EventSource error:", error);
-    return () => eventSource.close();
+    eventBus.on("uploadProgress", onProgress);
+    return () => eventBus.off("uploadProgress", onProgress);
   }, [uploadId, uploading, onComplete]);
 
   if (!uploading) return null;
@@ -46,17 +53,17 @@ export const RealUploadProgress: FC<RealUploadProgressProps> = ({ uploadId, uplo
   return <div className={styles.uploadProgressOverlay} role="dialog" aria-modal="true" aria-labelledby="upload-progress-title">
     <section className={styles.uploadProgressCard}>
       <span className={`${styles.uploadProgressIcon} ${isComplete ? styles.uploadComplete : ""}`}><Icon size={25} /></span>
-      <div className={styles.uploadProgressHeading}><h2 id="upload-progress-title">{isComplete ? "Upload berhasil" : currentStageInfo.title}</h2><p>{isComplete ? "Artikel telah ditambahkan ke ruang kerja." : currentStageInfo.description}</p></div>
+      <div className={styles.uploadProgressHeading}><h2 id="upload-progress-title">{failure ? "Upload gagal" : isComplete ? "Upload berhasil" : currentStageInfo.title}</h2><p>{failure || (isComplete ? "Artikel telah ditambahkan ke ruang kerja." : currentStageInfo.description)}</p></div>
       <div className={styles.progressSummary}><div><span>Progress keseluruhan</span><strong>{Math.round(progress)}%</strong></div><progress max="100" value={progress}>{progress}%</progress></div>
-      {!isComplete && <div className={styles.stageProgress} aria-label="Tahap sedang berlangsung"><span /></div>}
-      <ol className={styles.uploadStageList} aria-label="Tahapan proses">
+      {!isComplete && !failure && <div className={styles.stageProgress} aria-label="Tahap sedang berlangsung"><span /></div>}
+      {!failure && <ol className={styles.uploadStageList} aria-label="Tahapan proses">
         {activeStages.slice(0, -1).map((stage, index) => {
           const StageIcon = stage.icon;
           const done = index < currentStageIndex || (isComplete && index <= currentStageIndex);
           const active = index === currentStageIndex && !isComplete;
           return <li className={`${styles.uploadStage} ${done ? styles.stageDone : ""} ${active ? styles.stageActive : ""}`} key={stage.key}><span>{done ? <IconCheck size={14} /> : <StageIcon size={14} />}</span><span>{stage.title}</span></li>;
         })}
-      </ol>
+      </ol>}
     </section>
   </div>;
 };
