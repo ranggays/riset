@@ -22,12 +22,11 @@ export async function loginAction(formData: Login): Promise<AuthResult> {
     const { user } = await login(supabase, formData);
     if (!user) return { error: "Login gagal. Silakan coba lagi." };
 
+    return { success: true};
   } catch (error) {
     console.error("Login failed:", error);
     return { error: "Email atau kata sandi salah. Silakan coba lagi." };
   }
-
-  redirect("/projects");
 };
 
 export async function registerAction(formData: Register): Promise<RegisterResult> {

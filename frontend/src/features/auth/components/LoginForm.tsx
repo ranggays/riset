@@ -57,6 +57,7 @@ export default function LoginForm() {
         return;
       }
 
+      window.location.replace("/projects");
       setLoading(false);
       setEmail("");
       setPassword("");
