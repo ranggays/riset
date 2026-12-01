@@ -7,9 +7,9 @@ export default async function AuthProtected(
     await connection();
     
     const supabase = await createServerSupabaseClient();
-    const user = await supabase.auth.getUser();
+    const { data: { user }, error} = await supabase.auth.getUser();
 
-    if(!user) redirect("/login");
+    if(!user || error) redirect("/login");
 
     return children;
 }
