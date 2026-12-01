@@ -1,5 +1,4 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getSession } from "@/lib/supabase/auth";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 export default async function AuthProtected(
@@ -8,9 +7,9 @@ export default async function AuthProtected(
     await connection();
     
     const supabase = await createServerSupabaseClient();
-    const session = await getSession(supabase);
+    const user = await supabase.auth.getUser();
 
-    if(!session) redirect("/login");
+    if(!user) redirect("/login");
 
     return children;
 }
